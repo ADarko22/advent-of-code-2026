@@ -1,6 +1,6 @@
 import pytest
 
-from advent_of_code_2026.day5 import Button, parse_buttons, ButtonType, part1
+from advent_of_code_2026.day5 import Button, parse_buttons, ButtonType, part1, part2
 
 
 @pytest.mark.parametrize(
@@ -98,15 +98,22 @@ def test_parse_buttons(input_str: str, expected_buttons: list[Button]):
     assert parse_buttons(input_str) == expected_buttons
 
 
+# [9] [*9] [/2] [1->9] [oct] [bksp]
+test_buttons = [
+    Button(ButtonType.APPEND, arg1=9),
+    Button(ButtonType.MULTIPLY, arg1=9),
+    Button(ButtonType.DIVIDE, arg1=2),
+    Button(ButtonType.REPLACE, arg1=1, arg2=9),
+    Button(ButtonType.OCTAL),
+    Button(ButtonType.BACKSPACE),
+]
+
+
 def test_part1():
-    # [9] [*9] [/2] [1->9] [oct] [bksp]
-    buttons = [
-        Button(ButtonType.APPEND, arg1=9),
-        Button(ButtonType.MULTIPLY, arg1=9),
-        Button(ButtonType.DIVIDE, arg1=2),
-        Button(ButtonType.REPLACE, arg1=1, arg2=9),
-        Button(ButtonType.OCTAL),
-        Button(ButtonType.BACKSPACE),
-    ]
     expected_result = 4268
-    assert part1(buttons) == expected_result
+    assert part1(test_buttons) == expected_result
+
+
+def test_part2():
+    expected_result = 35332647
+    assert part2(test_buttons) == expected_result

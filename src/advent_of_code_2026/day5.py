@@ -51,11 +51,24 @@ Starting from 0, you could obtain the following numbers with at most three butto
 The sum of all of these numbers (counting each distinct number only once) is 4268.
 
 Considering just the buttons on the Elves' fancy microwave, what is the sum of every number reachable in at most three button presses?
+
+--- Part Two ---
+
+Sometimes, when their code is compiling, the Elves have time for more than three button presses. They'd like to know every number they can make using the buttons on the fancy microwave.
+
+Of course, even fancy microwaves have limits, regardless of what the fancy salespeople want you to believe. In this case, the fancy microwave's screen can only display at most four digits. As a safety feature, if a button would cause the value displayed by the screen to exceed four digits, that button instead does nothing.
+
+So, if the displayed value were 4096, pushing [*2] would change the value to 8192. However, pushing [*2] while the screen shows 8192 would have no effect, leaving the displayed value as 8192.
+
+Consider the above example again. Starting from 0, you could obtain many different numbers with any number of button presses. The sum of every distinct number you could obtain is 35332647.
+
+What is the sum of every number reachable in any number of button presses?
 """
+import re
+from collections import deque
 from dataclasses import dataclass
 from enum import Enum, auto
 from typing import Callable
-import re
 
 from advent_of_code_2026.utils import read_day_file
 
@@ -124,8 +137,11 @@ class Button:
     arg1: int | None = None
     arg2: int | None = None
 
-    def apply_action(self, current_value: int) -> int:
-        return self.type.apply(current_value, self.arg1, self.arg2)
+    def apply_action(self, current_value: int, button_limit: int | None = None) -> int:
+        new_value = self.type.apply(current_value, self.arg1, self.arg2)
+        return new_value \
+            if button_limit is None or new_value < button_limit \
+            else current_value
 
 
 def parse_buttons(input_str: str) -> list[Button]:
@@ -153,24 +169,52 @@ def parse_buttons(input_str: str) -> list[Button]:
     return buttons
 
 
-def part1(buttons: list[Button]) -> int:
+def sum_distinct_combinations_of_k_buttons(buttons: list[Button], k: int) -> int:
     n = len(buttons)
-
     distinct_results = set[int]()
 
-    def combinations_of_3(current_val: int, depth: int = 0):
-        if depth == 3:
+    def combinations_of_k(current_val: int, depth: int = 0):
+        if depth == k:
             distinct_results.add(current_val)
             return
 
         for idx in range(n):
             button = buttons[idx]
             new_val = button.apply_action(current_val)
-            combinations_of_3(new_val, depth + 1)
+            combinations_of_k(new_val, depth + 1)
 
-    combinations_of_3(0)
+    combinations_of_k(0)
 
     return sum(distinct_results)
+
+
+def sum_distinct_any_combinations_of_buttons(buttons: list[Button], button_limit: int) -> int:
+    n = len(buttons)
+
+    values_seen = [False] * button_limit
+    values_to_visit = deque[int]([0])
+
+    while values_to_visit:
+        val = values_to_visit.popleft()
+        values_seen[val] = True
+
+        for idx in range(n):
+            new_val = buttons[idx].apply_action(val, button_limit)
+
+            if not values_seen[new_val]:
+                values_seen[idx] = True
+                values_to_visit.append(new_val)
+
+    values = [num for num, seen in enumerate(values_seen) if seen]
+    return sum(values)
+
+
+def part1(buttons: list[Button]) -> int:
+    return sum_distinct_combinations_of_k_buttons(buttons, k=3)
+
+
+def part2(buttons: list[Button]) -> int:
+    return sum_distinct_any_combinations_of_buttons(buttons, button_limit=10000)
 
 
 def main():
@@ -178,6 +222,9 @@ def main():
     buttons = parse_buttons(input_str)
     result_part1 = part1(buttons)
     print(result_part1)
+    result_part2 = part2(buttons)
+    print(result_part2)
+
 
 if __name__ == "__main__":
     main()
