@@ -47,6 +47,8 @@ Once the lighting system is correctly positioned, what are the coordinates of th
 
 from advent_of_code_2026.utils import read_day_file
 
+Point = tuple[int, int]
+
 
 def parse_light_connections(input_str: str) -> dict[int, set[int]]:
     rows = input_str.split("\n")
@@ -66,7 +68,7 @@ def parse_light_connections(input_str: str) -> dict[int, set[int]]:
     return connections
 
 
-def part1(light_connections: dict[int, set[int]]):
+def build_grid(light_connections: dict[int, set[int]]) -> list[list[int]]:
     top_left_corner = 0
     for light_id, connections in light_connections.items():
         if len(connections) == 2:
@@ -120,9 +122,82 @@ def part1(light_connections: dict[int, set[int]]):
         if next_row:
             grid.append(next_row)
         row += 1
+    return grid
 
+
+def part1(light_connections: dict[int, set[int]]):
+    grid = build_grid(light_connections)
     rows = len(grid)
+    cols = len(grid[0])
     return grid[rows // 2][cols // 2]
+
+
+def flip_horizontal(grid: list[list[int]]) -> list[list[int]]:
+    """Mirror the grid left-to-right: [[1, 2], [3, 4]] -> [[2, 1], [4, 3]]."""
+    return [row[::-1] for row in grid]
+
+
+def rotate_90_clockwise(grid: list[list[int]]) -> list[list[int]]:
+    """Rotate the grid 90 degrees clockwise: [[1, 2], [3, 4]] -> [[3, 1], [4, 2]]."""
+    return [list(column) for column in zip(*grid[::-1], strict=True)]
+
+
+def all_orientations(grid: list[list[int]]) -> list[list[list[int]]]:
+    """Return all 8 possible orientations of a square grid (2 flips x 4 rotations)."""
+    orientations: list[list[list[int]]] = []
+    for base_grid in (grid, flip_horizontal(grid)):
+        current = base_grid
+        for _ in range(4):
+            orientations.append(current)
+            current = rotate_90_clockwise(current)
+    return orientations
+
+
+def find_light_positions(grid: list[list[int]], light_ids: set[int]) -> dict[int, Point]:
+    """Return `(x=col, y=row)` positions in `grid` for every ID in `light_ids`."""
+    positions: dict[int, Point] = {}
+    for row_idx, row in enumerate(grid):
+        for col_idx, light_id in enumerate(row):
+            if light_id in light_ids:
+                positions[light_id] = (col_idx, row_idx)
+    return positions
+
+
+def locate_light(
+    grid: list[list[int]],
+    anchors: dict[int, Point],
+    target_id: int,
+) -> Point:
+    """Orient `grid` using known `anchors` and return the airfield `(x, y)` of `target_id`.
+
+    Once the grid is rotated/flipped to face the right direction, every light in the
+    grid shifts by the exact same constant `(shift_x, shift_y)`.
+
+    With 3 non-collinear anchors (not in a straight line), exactly 1 orientation matches.
+    """
+    needed_ids = set(anchors) | {target_id}
+    matching_targets: list[Point] = []
+
+    for oriented_grid in all_orientations(grid):
+        positions = find_light_positions(oriented_grid, needed_ids)
+
+        # Compute the (shift_x, shift_y) each anchor would need in this orientation.
+        required_shifts = {
+            (anchor_x - positions[anchor_id][1], anchor_y - positions[anchor_id][0])
+            for anchor_id, (anchor_x, anchor_y) in anchors.items()
+        }
+        if len(required_shifts) == 1:
+            shift_x, shift_y = next(iter(required_shifts))
+            target_row, target_col = positions[target_id]
+            matching_targets.append((target_col + shift_x, target_row + shift_y))
+
+    return matching_targets[0]
+
+
+def part2(light_connections: dict[int, set[int]]) -> Point:
+    anchors: dict[int, Point] = {1: (47, 30), 2: (29, 59), 3: (56, 35)}
+    grid = build_grid(light_connections)
+    return locate_light(grid, anchors, target_id=2026)
 
 
 def main():
@@ -131,7 +206,8 @@ def main():
     print(f"Individual lights: {len(light_connections)}")
     result_part1 = part1(light_connections)
     print(result_part1)
-    # 1064 too low
+    result_part2 = part2(light_connections)
+    print(result_part2)
 
 
 if __name__ == "__main__":

@@ -10,6 +10,16 @@ Find all the solutions to the [Advent of Code - 2026](https://adventofcode.com/2
 conditions when they are exposed to moisture.
 More commonly known as the smell of rain.*
 
+### Day 6
+
+Part 1 remembered me of the approach in solving jigsaw puzzles. The intuition is to start from a corner light and build
+the grid row by row.
+
+Part 2 is a good reminder of geometry and matrix transformations. The solution is all about trying out the 8 possible
+transformations (4 rotations of 90 degree + 4 rotations on the horizontally flipped grid).
+Once found the transformation in which the 3 given lights have the same offset from their final positions, then
+it's simply a matter of translating each light by that offset!
+
 ### Day 7
 
 Part 1 made me believe this was a problem of [Topological Storting](https://en.wikipedia.org/wiki/Topological_sorting).
