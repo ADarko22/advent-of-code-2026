@@ -96,6 +96,8 @@ The actual password start value you would need to use in this example is 1000000
 
 Add 100000000000000 to your password start. What is the new password?
 """
+import math
+
 from advent_of_code_2026.utils import read_day_file
 
 
@@ -108,9 +110,98 @@ def build_password(seed: str, password_start: int, password_len: int) -> str:
         reversed_to_copy = reversed(to_copy)
         password_generator.extend(reversed_to_copy)
         step += 1
+
     password_start_idx = password_start - 1
     password_subarray = password_generator[password_start_idx:password_start_idx + password_len]
     return "".join(password_subarray)
+
+
+def find_step_that_wrote(index: int, seed_length: int) -> int:
+    """Return which 1-based step N appended the letter at 0-based `index` (`index >= seed_length`).
+
+    Step 1 appends 1 letter, Step 2 appends 2, ..., Step N appends N.
+    So right BEFORE step N starts, steps 1..(N - 1) have appended:
+        1 + 2 + ... + (N - 1) = (N - 1) * N // 2  letters after the seed.
+    And right AFTER step N finishes, steps 1..N have appended:
+        1 + 2 + ... + N       = N * (N + 1) // 2  letters after the seed.
+
+    Let `offset = index - seed_length` be how many letters past the seed `index` sits.
+    We want the unique step N where:
+        (N - 1) * N / 2 <= offset < N * (N + 1) / 2
+    Multiplying all three parts by 2:
+        N^2 - N <= 2 * offset < N^2 + N
+    =>  (N - 1)^2 <=  2 * offset < (N + 1)^2
+
+    The square root `math.isqrt(2 * offset)` can ONLY be `N - 1` or `N`.
+    """
+    offset_after_seed = index - seed_length
+    step = math.isqrt(2 * offset_after_seed) + 1
+
+    if (step - 1) * step // 2 > offset_after_seed:
+        step -= 1
+
+    return step
+
+
+def trace_letter_at(seed: str, index: int) -> str:
+    """Find the letter at 0-based `index` by jumping backwards into `seed`.
+
+    Picture the extended string for `seed = "abcde"` (length 5) as numbered blocks:
+
+        Index:   0 1 2 3 4 | 5 | 6 7 | 8 9 10 | 11 12 13 14 | ...
+        Letter:  a b c d e | a | c b | e d c  | c  a  e  d  | ...
+        Block:   ---seed-- |S1 | S2  |  S3    |     S4      |
+
+    Ask: "Which step wrote `index`, and which earlier index did it copy from?"
+    Repeat on that earlier index until we land inside the seed (`index < len(seed)`).
+
+    Concrete 2-jump walkthrough for `seed = "abcde"` (L = 5), `index = 44`:
+      - Jump 1 (`index = 44`):
+          * Step 9 owns indices 41..49 (since 5 + 8*9//2 = 41), so `44` is at offset
+            `44 - 41 = 3` inside Step 9's block.
+          * Step 9 copied 9 letters starting at 0-based index `9 - 1 = 8`, i.e. indices
+            `[8..16]`, and pasted them in REVERSE into `[41..49]`.
+          * Offset `0` (`41`) came from the last copied index `16`, so offset `3` (`44`)
+            came from `16 - 3 = 13`. Jump to `index = 13`.
+      - Jump 2 (`index = 13`):
+          * Step 4 owns indices 11..14 (since 5 + 3*4//2 = 11), so `13` is at offset
+            `13 - 11 = 2`.
+          * Step 4 copied `[3, 4, 5, 6]` in reverse into `[11, 12, 13, 14]`:
+            offset 0 (`11`) <- `6`, offset 1 (`12`) <- `5`, offset 2 (`13`) <- `4`.
+          * Jump to `index = 4`.
+      - Done: `4 < 5` (inside `"abcde"`), so return `seed[4] == 'e'`.
+    """
+    seed_length = len(seed)
+    # Special case: with a 1-letter seed, every letter is seed[0].
+    if seed_length == 1:
+        return seed[0]
+
+    while index >= seed_length:
+        step = find_step_that_wrote(index, seed_length)
+
+        # Where step N began writing its N reversed letters:
+        block_start = seed_length + (step - 1) * step // 2
+        offset_in_block = index - block_start
+
+        # Step N copied the N letters at 0-based indices [step - 1 .. 2*step - 2] in reverse:
+        #   offset 0 -> copied from the last source index (2*step - 2)
+        #   offset k -> copied from (2*step - 2) - k
+        last_copied_index = 2 * step - 2
+        index = last_copied_index - offset_in_block
+
+    return seed[index]
+
+
+def build_password_fast(seed: str, password_start: int, password_len: int) -> str:
+    """Compute the password without building the full string by tracing each letter backwards.
+
+    Trace each of the `password_len` characters independently to avoid all slice-splitting logic.
+    """
+    start_index = password_start - 1
+    return "".join(
+        trace_letter_at(seed, start_index + offset)
+        for offset in range(password_len)
+    )
 
 
 def part1(seed: str, password_start: int, password_len: int) -> str:
@@ -119,7 +210,7 @@ def part1(seed: str, password_start: int, password_len: int) -> str:
 
 def part2(seed: str, password_start: int, password_len: int) -> str:
     password_start_mod = 100000000000000
-    return build_password(seed, password_start_mod + password_start, password_len)
+    return build_password_fast(seed, password_start_mod + password_start, password_len)
 
 
 def parse_input(input_str: str) -> tuple[str, int, int]:
