@@ -50,3 +50,15 @@ between index `len(seed) + (N-1) * N / 2` and `len(seed) + N * (N+1) / 2`. Leadi
 
 Knowing how each step is constructed allows to identify the corresponding index within the block from `len(seed) + N` to
 `len(seed) + 2*N`, from which the letters appended in reverse order were taken from.
+
+### Day 9
+
+Day 9 challenge was in finding the logic for determining the trace based on the surrounding tiles. It required to
+consider two eligibility criteria:
+
+1. *Forced candidate*: based on the "boundaries" of the grid and the surrounding tiles
+2. *Optional candidate*: includes also non-forced choices, i.e. damaged tiles (undetermined)
+
+Part 2 is a brilliant application of [Disjoint Set](https://en.wikipedia.org/wiki/Disjoint-set_data_structure). The
+constraint of building a single loop from the connected traces, means that the *optional candidate* should not connect
+to the same connected component, unless it is closing the single loop.

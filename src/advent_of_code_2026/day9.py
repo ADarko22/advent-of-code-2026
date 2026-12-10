@@ -115,6 +115,48 @@ F..JF-.F7|
 LJLJL----J
 
 Deduce the shapes of as many damaged traces as you can on the soft serve machine's mainboard. How many microseconds would it take to print a partially-repaired mainboard with as many traces as you can deduce?
+
+--- Part Two ---
+
+It still isn't clear where the remaining damaged traces need to go, so you analyze the components on the other side of the mainboard. After some careful scrutiny (and accidentally poking yourself at least once with a particularly sharp bit of wire), you determine that the machine will only function if every trace on the board forms a single connected circuit.
+
+You'll need to deduce the shape of every damaged trace on the board so that all of the traces form a single giant closed loop. Consider again where the first example from above left off:
+
+F-7#F7
+L.....
+F..JF.
+L..7..
+F.....
+L-J#LJ
+
+You can repair the rest of the damaged traces to make a single closed loop like this:
+
+F-7#F7
+L7|FJ|
+FJLJFJ
+L7F7L7
+FJ|L7|
+L-J#LJ
+
+Printing the above mainboard would take 662985 microseconds.
+
+The larger example mainboard from above can be repaired like this:
+
+F7F-7F7F-7
+|||FJ||L7|
+||||FJL-J|
+|LJLJF---J
+L--7#L---7
+F--JF-7F7|
+|F7#L7||||
+|||F7|LJLJ
+|||||L---7
+LJLJL----J
+
+This larger mainboard would take 2663193 microseconds to print.
+
+Figure out how to fully repair every damaged trace in the soft serve machine's mainboard. How many microseconds would it take to print?
+
 """
 
 from advent_of_code_2026.utils import read_day_file
@@ -140,6 +182,8 @@ def print_time(trace: str, pos: tuple[int, int]) -> int:
     return base_print_time[trace] * position_factor(pos)
 
 
+Pos = tuple[int, int]
+
 TILE_BY_DIRECTIONS: dict[frozenset[str], str] = {
     frozenset({"U", "D"}): "|",
     frozenset({"L", "R"}): "-",
@@ -149,26 +193,62 @@ TILE_BY_DIRECTIONS: dict[frozenset[str], str] = {
     frozenset({"U", "L"}): "J",
 }
 
-NEIGHBOR_DIRECTIONS: tuple[tuple[str, int, int, frozenset[str]], ...] = (
-    ("U", -1, 0, frozenset({"F", "7", "|"})),
-    ("D", 1, 0, frozenset({"L", "J", "|"})),
-    ("L", 0, -1, frozenset({"L", "F", "-"})),
-    ("R", 0, 1, frozenset({"7", "J", "-"})),
-)
+DIRECTIONS_BY_TILE: dict[str, frozenset[str]] = {
+    tile: dirs for dirs, tile in TILE_BY_DIRECTIONS.items()
+}
+
+DIRECTION_DELTAS: dict[str, tuple[int, int]] = {
+    "U": (-1, 0),
+    "D": (1, 0),
+    "L": (0, -1),
+    "R": (0, 1),
+}
+
+OPPOSITE_DIRECTION: dict[str, str] = {"U": "D", "D": "U", "L": "R", "R": "L"}
 
 
-def find_replacement(pos: tuple[int, int], grid: list[list[str]]) -> str | None:
+class DisjointSet:
+    """Tracks connected trace chains so Part 2 avoids closing premature small loops."""
+
+    def __init__(self, items: list[Pos]) -> None:
+        self.parent: dict[Pos, Pos] = {item: item for item in items}
+        self.size: dict[Pos, int] = {item: 1 for item in items}
+        self.total = len(items)
+        self.groups = len(items)
+
+    def find(self, x: Pos) -> Pos:
+        while self.parent[x] != x:
+            self.parent[x] = self.parent[self.parent[x]]
+            x = self.parent[x]
+        return x
+
+    def union(self, a: Pos, b: Pos) -> None:
+        ra, rb = self.find(a), self.find(b)
+        if ra == rb:
+            return
+        if self.size[ra] < self.size[rb]:
+            ra, rb = rb, ra
+        self.parent[rb] = ra
+        self.size[ra] += self.size[rb]
+        self.groups -= 1
+
+    def same_small_group(self, a: Pos, b: Pos) -> bool:
+        root = self.find(a)
+        return root == self.find(b) and self.size[root] < self.total
+
+
+def find_replacement(pos: Pos, grid: list[list[str]], ds: DisjointSet | None = None) -> str | None:
     row, col = pos
     required: set[str] = set()
     possible: set[str] = set()
-    for direction, dr, dc, connecting_tiles in NEIGHBOR_DIRECTIONS:
+    for direction, (dr, dc) in DIRECTION_DELTAS.items():
         nr, nc = row + dr, col + dc
         if 0 <= nr < len(grid) and 0 <= nc < len(grid[nr]):
             neighbor = grid[nr][nc]
-            if neighbor in connecting_tiles:
+            if OPPOSITE_DIRECTION[direction] in DIRECTIONS_BY_TILE.get(neighbor, ()):
                 required.add(direction)
                 possible.add(direction)
-            elif neighbor == ".":
+            elif neighbor == "." and (ds is None or not ds.same_small_group(pos, (nr, nc))):
                 possible.add(direction)
 
     # Every trace has degree 2, so a cell is uniquely forced when either
@@ -178,6 +258,15 @@ def find_replacement(pos: tuple[int, int], grid: list[list[str]]) -> str | None:
     if len(possible) == 2:
         return TILE_BY_DIRECTIONS[frozenset(possible)]
     return None
+
+
+def board_print_cost(grid: list[list[str]]) -> int:
+    return sum(
+        print_time(grid[row][col], (row, col))
+        for row in range(len(grid))
+        for col in range(len(grid[row]))
+        if grid[row][col] not in {".", "#"}
+    )
 
 
 def repair_board_cost(grid: list[list[str]]) -> int:
@@ -192,19 +281,46 @@ def repair_board_cost(grid: list[list[str]]) -> int:
                         grid[row][col] = replacement
                         modified = True
 
-    return sum(
-        print_time(grid[row][col], (row, col))
-        for row in range(len(grid))
-        for col in range(len(grid[row]))
-        if grid[row][col] not in {".", "#"}
-    )
+    return board_print_cost(grid)
+
+
+def repair_full_board_cost(grid: list[list[str]]) -> int:
+    traces = [(r, c) for r, row in enumerate(grid) for c, cell in enumerate(row) if cell != "#"]
+    ds = DisjointSet(traces)
+
+    def connect(pos: Pos) -> None:
+        row, col = pos
+        for direction in DIRECTIONS_BY_TILE[grid[row][col]]:
+            dr, dc = DIRECTION_DELTAS[direction]
+            ds.union(pos, (row + dr, col + dc))
+
+    for pos in traces:
+        if grid[pos[0]][pos[1]] != ".":
+            connect(pos)
+
+    modified = True
+    while modified:
+        modified = False
+        for pos in traces:
+            row, col = pos
+            if grid[row][col] == ".":
+                replacement = find_replacement(pos, grid, ds)
+                if replacement is not None:
+                    grid[row][col] = replacement
+                    connect(pos)
+                    modified = True
+
+    return board_print_cost(grid)
 
 
 def main() -> None:
     input_str = read_day_file(9)
     grid = parse_grid(input_str)
     result_part_1 = repair_board_cost(grid)
+    result_part_2 = repair_full_board_cost(grid)
+
     print(result_part_1)
+    print(result_part_2)
 
 
 if __name__ == "__main__":

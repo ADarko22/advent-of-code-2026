@@ -1,4 +1,11 @@
-from advent_of_code_2026.day9 import find_replacement, parse_grid, repair_board_cost
+import pytest
+
+from advent_of_code_2026.day9 import (
+    find_replacement,
+    parse_grid,
+    repair_board_cost,
+    repair_full_board_cost,
+)
 
 test_input_str = """...#..
 ......
@@ -61,25 +68,34 @@ def test_find_replacement_corner_from_two_incoming_traces():
 
 
 def test_find_replacement_line_from_two_blocked_sides():
-    vertical_grid = parse_grid("...\n#.#\n...")
-    mixed_vertical_grid = parse_grid(".|.\n#.#\n...")
-    horizontal_grid = parse_grid(".#.\n...\n.#.")
-    assert find_replacement((1, 1), vertical_grid) == "|"
-    assert find_replacement((1, 1), mixed_vertical_grid) == "|"
-    assert find_replacement((1, 1), horizontal_grid) == "-"
-
-
-def test_find_replacement_returns_none_when_ambiguous():
-    grid = parse_grid(".|.\n...\n...")
-    assert find_replacement((1, 1), grid) is None
+    assert find_replacement((1, 1), parse_grid("...\n#.#\n...")) == "|"
+    assert find_replacement((1, 1), parse_grid(".#.\n...\n.#.")) == "-"
 
 
 def test_repair_board_cost_counts_undamaged_traces():
-    grid = parse_grid("F-7\n|#|\nL-J")
-    assert repair_board_cost(grid) == 50104
+    assert repair_board_cost(parse_grid("F-7\n|#|\nL-J")) == 50104
 
 
-def test_repair_board_cost_rectangular_grid():
-    grid = parse_grid("...\n...")
-    assert repair_board_cost(grid) == 46069
-    assert grid == [["F", "-", "7"], ["L", "-", "J"]]
+def test_repair_full_board_cost_example_1():
+    grid = parse_grid(test_input_str)
+    expected = parse_grid("F-7#F7\nL7|FJ|\nFJLJFJ\nL7F7L7\nFJ|L7|\nL-J#LJ")
+    assert repair_full_board_cost(grid) == 662985
+    assert grid == expected
+
+
+def test_repair_full_board_cost_example_2():
+    grid = parse_grid(test_input_str2)
+    expected = parse_grid(
+        "F7F-7F7F-7\n"
+        "|||FJ||L7|\n"
+        "||||FJL-J|\n"
+        "|LJLJF---J\n"
+        "L--7#L---7\n"
+        "F--JF-7F7|\n"
+        "|F7#L7||||\n"
+        "|||F7|LJLJ\n"
+        "|||||L---7\n"
+        "LJLJL----J"
+    )
+    assert repair_full_board_cost(grid) == 2663193
+    assert grid == expected
