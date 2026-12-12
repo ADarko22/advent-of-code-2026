@@ -62,3 +62,17 @@ consider two eligibility criteria:
 Part 2 is a brilliant application of [Disjoint Set](https://en.wikipedia.org/wiki/Disjoint-set_data_structure). The
 constraint of building a single loop from the connected traces, means that the *optional candidate* should not connect
 to the same connected component, unless it is closing the single loop.
+
+### Day 10
+
+Day 10 was insightful for discovering the existence of
+the [A\* Search Algorithm](https://en.wikipedia.org/wiki/A*_search_algorithm) for finding efficiently the minimum cost
+path to a specified target. It uses an estimate of the path cost in order to choose the path to extend.
+
+The estimate used is `f(n) = g(n) + h(n)`, where `n` is the next node on the path, `g(n)` is the cost of the
+path, and `h(n)` is a heuristic function that estimates the cost of the cheapest path from `n` to the target node.
+
+The heuristic is problem-specific, and it is used together with a PriorityQueue.
+
+For solving part 2, a good heuristic is the `max` distance among the robots to reach their shelter. To speed up the
+computation a lookup table can be computed to find the distance from each position in the region to its shelter.

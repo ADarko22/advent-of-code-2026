@@ -1,6 +1,7 @@
 import pytest
 
-from advent_of_code_2026.day10 import parse_regions, bfs_robot_to_shelters, Pos, place_all_robots_in_region, part1
+from advent_of_code_2026.day10 import parse_regions, Pos, instructions_in_region, part1, \
+    bfs_broadcast_robots_to_shelters, part2, bfs_to_shelters
 
 test_input = """
 ###################
@@ -62,16 +63,17 @@ def test_parse_grids():
     assert grids == test_regions
 
 
+
 @pytest.mark.parametrize(
-    "robot_pos,region, expected_path", [
-        ((1, 1), test_regions[0], "DDDDRRRR"),
-        ((1, 7), test_regions[0], "RRRRDDDD"),
-        ((1, 13), test_regions[0], "DDDDRRUURRDD"),
+    "robot_pos,region, expected_cost", [
+        ((1, 1), test_regions[0], 8),
+        ((1, 7), test_regions[0], 8),
+        ((1, 13), test_regions[0], 12),
     ]
 )
-def test_bfs_robot_to_shelters(robot_pos: Pos, region: list[str], expected_path:str) -> None:
-    robot_shelter_cost_list = bfs_robot_to_shelters(region, robot_pos)
-    assert robot_shelter_cost_list == expected_path
+def test_bfs_to_shelters(robot_pos: Pos, region: list[str], expected_cost: int) -> None:
+    to_shelters_distances = bfs_to_shelters(region)
+    assert to_shelters_distances[robot_pos] == expected_cost
 
 
 @pytest.mark.parametrize(
@@ -81,11 +83,25 @@ def test_bfs_robot_to_shelters(robot_pos: Pos, region: list[str], expected_path:
         (test_regions[2], 48),
     ]
 )
-def test_place_all_robots_in_region(region: list[str], expected_cost: int) -> None:
-    region_instructions = place_all_robots_in_region(region)
-    region_instructions_sum = sum(len(instr) for instr in region_instructions)
-    assert region_instructions_sum == expected_cost
+def test_instructions_in_region(region: list[str], expected_cost: int) -> None:
+    region_instructions = instructions_in_region(region)
+    assert region_instructions == expected_cost
 
 
 def test_part1():
     assert part1(test_regions) == 48384
+
+
+@pytest.mark.parametrize(
+    "region, expected_path_len", [
+        (test_regions[0], 21),
+        (test_regions[1], 16),
+        (test_regions[2], 34),
+    ]
+)
+def test_bfs_broadcast_robots_to_shelters(region: list[str], expected_path_len: int) -> None:
+    assert bfs_broadcast_robots_to_shelters(region) == expected_path_len
+
+
+def test_part2():
+    assert part2(test_regions) == 21 * 16 * 34

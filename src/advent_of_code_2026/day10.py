@@ -273,7 +273,10 @@ In the third region of the example, the fewest instructions required to place al
 
 Using broadcast mode, for each region, determine the minimum number of instructions required to move every robot in that region into its own shelter. What do you get if you multiply these values together?
 """
+import heapq
 from collections import deque
+from dataclasses import dataclass
+from itertools import count
 
 from advent_of_code_2026.utils import read_day_file
 
@@ -287,61 +290,111 @@ def parse_regions(input_str) -> list[list[str]]:
 type Pos = tuple[int, int]
 
 
-def bfs_robot_to_shelters(region: list[str], robot_pos: Pos) -> str:
-    """Returns the string with the directions (UDLR) taken to reach the shelter. Assumes only 1 shelter is reachable!"""
+def bfs_to_shelters(region: list[str]) -> dict[Pos, int]:
+    """Returns a map with the BFS distance from each walkable position to the reachable Shelter."""
     r_len = len(region)
     c_len = len(region[0])
-    to_visit_queue = deque[tuple[Pos, str]]([(robot_pos, "")])
-    marked: set[Pos] = set[Pos](pos for pos, _ in to_visit_queue)
+    shelters = find_in_region(region, "S")
+    distances: dict[Pos, int] = {shelter: 0 for shelter in shelters}
+    to_visit_queue: deque[tuple[Pos, int]] = deque([(shelter_pos, 0) for shelter_pos in shelters])
+
     while to_visit_queue:
-        pos, path = to_visit_queue.popleft()
-        for dr, dc, d in [(-1, 0, "U"), (1, 0, "D"), (0, -1, "L"), (0, 1, "R")]:
-            r = pos[0] + dr
-            c = pos[1] + dc
-            n_pos = (r, c)
-            n_path = path + d
-            if 0 <= r < r_len and 0 <= c < c_len and region[r][c] != "#" and (r, c) not in marked:
-                if region[r][c] == "S":
-                    return n_path
-                elif region[r][c] == ".":
-                    to_visit_queue.append((n_pos, n_path))
-                marked.add(n_pos)
-    raise ValueError("No Shelter reached!")
+        shelter_pos, distance = to_visit_queue.popleft()
+
+        for dr, dc in [(-1, 0), (1, 0), (0, -1), (0, 1)]:
+            r = shelter_pos[0] + dr
+            c = shelter_pos[1] + dc
+
+            if 0 <= r < r_len and 0 <= c < c_len and (r, c) not in distances.keys() and region[r][c] != "#":
+                distances[(r, c)] = distance + 1
+                to_visit_queue.appendleft(((r, c), distance + 1))
+    return distances
 
 
-def place_all_robots_in_region(region: list[str]) -> list[str]:
-    """Returns the list of INDIVIDUAL instructions to move every robot into its own shelter."""
+def find_in_region(region: list[str], symbol: str) -> list[Pos]:
+    """Returns all robots in a region"""
     r_len = len(region)
     c_len = len(region[0])
-    robots = [(r, c) for r in range(r_len) for c in range(c_len) if region[r][c] == "@"]
+    return list[Pos]((r, c) for r in range(r_len) for c in range(c_len) if region[r][c] == symbol)
 
-    region_instructions: list[str] = []
-    for robot in robots:
-        directions_str = bfs_robot_to_shelters(region, robot)
-        region_instructions.append(directions_str)
-    return region_instructions
+
+def instructions_in_region(region: list[str]) -> int:
+    """Returns the number of INDIVIDUAL instructions to move every robot into its own shelter."""
+    robots = find_in_region(region, "@")
+    distances_to_shelters = bfs_to_shelters(region)
+    return sum(distances_to_shelters[robot] for robot in robots)
 
 
 def part1(regions: list[list[str]]) -> int:
     instructions_product = 1
     for region in regions:
-        region_instructions = place_all_robots_in_region(region)
-        region_instruction_sum = sum(len(instr) for instr in region_instructions)
-        instructions_product *= region_instruction_sum
+        region_instructions = instructions_in_region(region)
+        instructions_product *= region_instructions
     return instructions_product
 
 
-def compute_broadcast_instruction(robot_instructions: list[str]) -> str:
-    # todo
-    ...
+@dataclass(frozen=True)
+class Robots:
+    positions: tuple[Pos]
+
+
+def bfs_broadcast_robots_to_shelters(region: list[str]) -> int:
+    """ BFS simultaneous on all the robots in a region. Returns the length of the path.
+
+    It implements the A* algorithm, which is a BFS that uses a Priority Queue where the robot positions
+    are sorted based on the function f, which relies on the heuristic to select the path most likely to
+    reach the shelter with the minimum cost. The heuristic selects the distance of the robots with the
+    maximum distance from its shelter.
+    """
+    distances_to_shelters = bfs_to_shelters(region)
+
+    def heuristic(rbts: Robots) -> int:
+        return max(distances_to_shelters[p] for p in rbts.positions)
+
+    def f(cst: int, rbts: Robots) -> int:
+        return cst + heuristic(rbts)
+
+    robots = find_in_region(region, "@")
+    initial_robots = Robots(tuple(robots))
+
+    counter = count()
+    # priority, cost, counter, robots positions -> counter is the tie-breaker
+    to_visit_queue: list[tuple[int, int, int, Robots]] = [(f(0, initial_robots), 0, next(counter), initial_robots)]
+    marked: set[Robots] = {initial_robots}
+
+    while to_visit_queue:
+        prio, cost, _, robots = heapq.heappop(to_visit_queue)
+
+        for dr, dc in [(-1, 0), (1, 0), (0, -1), (0, 1)]:
+            n_paths: list[Pos] = []
+
+            for robot_pos in robots.positions:
+                r, c = robot_pos
+                nr = r + dr
+                nc = c + dc
+                # move or don't move
+                if 0 <= nr < len(region) and 0 <= nc < len(region[0]) and region[nr][nc] != "#":
+                    n_paths.append((nr, nc))
+                else:
+                    n_paths.append((r, c))
+
+            if all(region[r][c] == 'S' for r, c in n_paths):
+                return cost + 1
+
+            n_robots = Robots(tuple(n_paths))
+
+            if n_robots not in marked:
+                heapq.heappush(to_visit_queue, (f(cost + 1, n_robots), cost + 1, next(counter), n_robots))
+                marked.add(n_robots)
+
+    raise ValueError("No Broadcast solution found!")
 
 
 def part2(regions: list[list[str]]) -> int:
     instructions_product = 1
     for region in regions:
-        region_instructions = place_all_robots_in_region(region)
-        region_broadcast_instruction = compute_broadcast_instruction(region_instructions)
-        instructions_product *= len(region_broadcast_instruction)
+        region_broadcast_instruction_len = bfs_broadcast_robots_to_shelters(region)
+        instructions_product *= region_broadcast_instruction_len
     return instructions_product
 
 
@@ -350,6 +403,8 @@ def main():
     regions = parse_regions(input_str)
     result_part1 = part1(regions)
     print(result_part1)
+    result_part2 = part2(regions)
+    print(result_part2)
 
 
 if __name__ == "__main__":
