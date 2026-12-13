@@ -129,30 +129,17 @@ def part1(instructions: list[Instruction]) -> int:
 
 
 def part2(instructions: list[Instruction]) -> int:
-    reversed_instructions = instructions[::-1]
-
-    def dfs(accumulator: int, instr_idx: int) -> set[int]:
-        if instr_idx == len(reversed_instructions):
-            return {accumulator}
-
-        result = set()
-        reversed_instruction = reversed_instructions[instr_idx]
-
-        # Explore branch which does apply instr_idx
-        new_accumulator = reversed_instruction.apply_inverse(accumulator)
-        if new_accumulator is not None:
-            inclusive_results = dfs(new_accumulator, instr_idx + 1)
-            result.update(inclusive_results)
-
-        # Skip exploring the branch which does apply instr_idx
-        if not reversed_instruction.satisfies_condition(accumulator):
-            exclusive_results = dfs(accumulator, instr_idx + 1)
-            result.update(exclusive_results)
-
-        return result
-
-    origins = dfs(accumulator=2026, instr_idx=0)
-    return len(origins)
+    states: set[int] = {2026}
+    for instruction in reversed(instructions):
+        next_states: set[int] = set()
+        for value in states:
+            pre = instruction.apply_inverse(value)
+            if pre is not None:
+                next_states.add(pre)
+            if not instruction.satisfies_condition(value):
+                next_states.add(value)
+        states = next_states
+    return len(states)
 
 
 def main():
