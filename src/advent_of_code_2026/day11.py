@@ -73,12 +73,20 @@ class Instruction:
         "-": lambda acc, value: value - acc,
     }
 
+    INVERSE_OPERATIONS: ClassVar[Mapping[str, OpFunc]] = {
+        "+": lambda acc, value: acc - value,
+        "-": lambda acc, value: value - acc,
+    }
+
     CONDITIONS: ClassVar[Mapping[str, CondFunc]] = {
         "<": lambda value, threshold: value < threshold,
         ">": lambda value, threshold: value > threshold,
     }
 
-    def _can_apply(self, value: int) -> bool:
+    def has_condition(self) -> bool:
+        return self.condition is not None
+
+    def satisfies_condition(self, value: int) -> bool:
         if self.condition is None:
             return True
 
@@ -87,11 +95,18 @@ class Instruction:
         return condition_fun(value, threshold)
 
     def apply(self, value: int) -> int:
-        if self._can_apply(value):
+        if self.satisfies_condition(value):
             op_symbol, operand = self.op
             operation_fun = self.OPERATIONS[op_symbol]
             return operation_fun(value, operand)
         return value
+
+    def apply_inverse(self, value: int) -> int | None:
+        """Returns none if the result violates the condition"""
+        op_symbol, operand = self.op
+        operation_fun = self.INVERSE_OPERATIONS[op_symbol]
+        result = operation_fun(value, operand)
+        return result if self.satisfies_condition(result) else None
 
 
 def parse_program_line(line: str) -> Instruction:
@@ -113,11 +128,40 @@ def part1(instructions: list[Instruction]) -> int:
     return accumulator
 
 
+def part2(instructions: list[Instruction]) -> int:
+    reversed_instructions = instructions[::-1]
+
+    def dfs(accumulator: int, instr_idx: int) -> set[int]:
+        if instr_idx == len(reversed_instructions):
+            return {accumulator}
+
+        result = set()
+        reversed_instruction = reversed_instructions[instr_idx]
+
+        # Explore branch which does apply instr_idx
+        new_accumulator = reversed_instruction.apply_inverse(accumulator)
+        if new_accumulator is not None:
+            inclusive_results = dfs(new_accumulator, instr_idx + 1)
+            result.update(inclusive_results)
+
+        # Skip exploring the branch which does apply instr_idx
+        if not reversed_instruction.satisfies_condition(accumulator):
+            exclusive_results = dfs(accumulator, instr_idx + 1)
+            result.update(exclusive_results)
+
+        return result
+
+    origins = dfs(accumulator=2026, instr_idx=0)
+    return len(origins)
+
+
 def main():
     input_str = read_day_file(11)
     program = parse_program(input_str)
     result_part1 = part1(program)
     print(result_part1)
+    result_part2 = part2(program)
+    print(result_part2)
 
 
 if __name__ == "__main__":

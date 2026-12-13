@@ -1,6 +1,6 @@
 import pytest
 
-from advent_of_code_2026.day11 import Instruction, parse_program_line, part1, parse_program
+from advent_of_code_2026.day11 import Instruction, parse_program_line, part1, parse_program, part2
 
 test_program = """
 acc = acc + 48 if acc < 460
@@ -30,3 +30,7 @@ def test_parse_program_line(program_line: str, expected: Instruction):
 def test_part1():
     instructions = parse_program(test_program)
     assert part1(instructions) == 3545
+
+def test_part2():
+    instructions = parse_program(test_program)
+    assert part2(instructions) == 40
