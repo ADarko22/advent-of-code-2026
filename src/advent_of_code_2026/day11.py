@@ -54,13 +54,16 @@ In the above example, there are exactly 40 location IDs which produce item numbe
 478, 481, 486, 489, 490, 495, 496, 497, 498, 503, 504, 507
 How many location IDs produce item number 2026?
 """
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from typing import ClassVar, Callable, Mapping
+from typing import ClassVar
 
 from advent_of_code_2026.utils import read_day_file
 
 type OpFunc = Callable[[int, int], int]
 type CondFunc = Callable[[int, int], bool]
+type Interval = tuple[int, int]
+type IntervalCondFunc = Callable[[Interval, int], Interval]
 
 
 @dataclass(frozen=True)
@@ -83,8 +86,15 @@ class Instruction:
         ">": lambda value, threshold: value > threshold,
     }
 
-    def has_condition(self) -> bool:
-        return self.condition is not None
+    INTERVAL_CONDITIONS: ClassVar[Mapping[str, IntervalCondFunc]] = {
+        "<": lambda interval, threshold: (interval[0], min(interval[1], threshold - 1)),
+        ">": lambda interval, threshold: (max(interval[0], threshold + 1), interval[1]),
+    }
+
+    SKIP_INTERVAL_CONDITIONS: ClassVar[Mapping[str, IntervalCondFunc]] = {
+        "<": lambda interval, threshold: (max(interval[0], threshold), interval[1]),
+        ">": lambda interval, threshold: (interval[0], min(interval[1], threshold)),
+    }
 
     def satisfies_condition(self, value: int) -> bool:
         if self.condition is None:
@@ -101,12 +111,38 @@ class Instruction:
             return operation_fun(value, operand)
         return value
 
-    def apply_inverse(self, value: int) -> int | None:
-        """Returns none if the result violates the condition"""
+    def _clip(self, interval: Interval, conditions: Mapping[str, IntervalCondFunc]) -> Interval | None:
+        assert self.condition is not None
+        cond_symbol, threshold = self.condition
+        lo, hi = conditions[cond_symbol](interval, threshold)
+        return (lo, hi) if lo <= hi else None
+
+    def apply_inverse_on_interval(self, interval: Interval) -> list[Interval]:
+        """Applies the inverse operation on an interval."""
+        result: list[Interval] = []
+
+        # Skip branch (only possible when instruction has a condition)
+        if self.condition is not None:
+            skip_interval = self._clip(interval, self.SKIP_INTERVAL_CONDITIONS)
+            if skip_interval is not None:
+                result.append(skip_interval)
+
+        # Apply branch (invert operation, then keep values satisfying the condition)
         op_symbol, operand = self.op
         operation_fun = self.INVERSE_OPERATIONS[op_symbol]
-        result = operation_fun(value, operand)
-        return result if self.satisfies_condition(result) else None
+        lo, hi = interval
+        res_lo = operation_fun(lo, operand)
+        res_hi = operation_fun(hi, operand)
+        apply_op_interval = min(res_lo, res_hi), max(res_lo, res_hi)
+
+        if self.condition is None:
+            result.append(apply_op_interval)
+        else:
+            apply_interval = self._clip(apply_op_interval, self.INTERVAL_CONDITIONS)
+            if apply_interval is not None:
+                result.append(apply_interval)
+
+        return result
 
 
 def parse_program_line(line: str) -> Instruction:
@@ -128,21 +164,31 @@ def part1(instructions: list[Instruction]) -> int:
     return accumulator
 
 
+def merge_intervals(intervals: list[Interval]) -> list[Interval]:
+    if not intervals:
+        return []
+    intervals.sort()
+    merged_intervals = [intervals[0]]
+    for lo, hi in intervals[1:]:
+        prev_lo, prev_hi = merged_intervals[-1]
+        if lo <= prev_hi + 1:
+            merged_intervals[-1] = (prev_lo, max(prev_hi, hi))
+        else:
+            merged_intervals.append((lo, hi))
+    return merged_intervals
+
+
 def part2(instructions: list[Instruction]) -> int:
-    states: set[int] = {2026}
+    intervals: list[Interval] = [(2026, 2026)]
     for instruction in reversed(instructions):
-        next_states: set[int] = set()
-        for value in states:
-            pre = instruction.apply_inverse(value)
-            if pre is not None:
-                next_states.add(pre)
-            if not instruction.satisfies_condition(value):
-                next_states.add(value)
-        states = next_states
-    return len(states)
+        next_intervals: list[Interval] = []
+        for interval in intervals:
+            next_intervals.extend(instruction.apply_inverse_on_interval(interval))
+        intervals = merge_intervals(next_intervals)
+    return sum(hi - lo + 1 for lo, hi in intervals)
 
 
-def main():
+def main() -> None:
     input_str = read_day_file(11)
     program = parse_program(input_str)
     result_part1 = part1(program)

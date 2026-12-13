@@ -76,3 +76,9 @@ The heuristic is problem-specific, and it is used together with a PriorityQueue.
 
 For solving part 2, a good heuristic is the `max` distance among the robots to reach their shelter. To speed up the
 computation a lookup table can be computed to find the distance from each position in the region to its shelter.
+
+### Day 11
+
+The challenge and the most learning on Day 11 comes from scaling the part 2.
+Instead of managing the state of individual results, it requires managing interval of results, clipping and merging them
+based on the conditional logic.
